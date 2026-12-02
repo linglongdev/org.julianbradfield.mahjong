@@ -1,0 +1,63 @@
+version: "1"
+
+package:
+  id: org.julianbradfield.mahjong
+  name: Mahjong
+  version: 1.17.2.1
+  kind: app
+  description: |
+    Mah-Jong, the Chinese Classical style Mah-Jong game by J. C. Bradfield.
+    Play against other users locally or over the Internet, against programmed
+    players, or both.
+
+command:
+  - /opt/apps/org.julianbradfield.mahjong/files/bin/xmj
+
+base: org.deepin.base/23.1.0
+
+sources:
+  - kind: git
+    url: https://github.com/jonathonmh/Mah-Jong-for-Linux-Unix-MacOS-and-Windows.git
+    commit: main
+
+build: |
+  set -e
+  # fix dead apt source (deepin-community backup/rc2 no longer available)
+  cat > /etc/apt/sources.list <<'APT'
+  deb [trusted=yes] https://ci.deepin.com/repo/deepin/deepin-community/stable beige main contrib non-free
+  APT
+  apt-get update -y
+  DEBIAN_FRONTEND=noninteractive apt-get install -y pkg-config libgtk2.0-dev imagemagick
+
+  SRCDIR=$PWD/linglong/sources/Mah-Jong-for-Linux-Unix-MacOS-and-Windows.git
+  cd $SRCDIR
+
+  # build the three programs (xmj gui, mj-server, mj-player)
+  make
+  make install DESTDIR=$PREFIX/
+
+  # install documentation and tilesets
+  mkdir -p $PREFIX/share/mahjong
+  cp rules.txt use.txt CHANGES $PREFIX/share/mahjong/
+  cp -r tiles-v1 tiles-small tiles-numbered $PREFIX/share/mahjong/
+
+  # launcher + icon
+  mkdir -p $PREFIX/share/applications $PREFIX/share/icons/hicolor/128x128/apps
+  cat > $PREFIX/share/applications/org.julianbradfield.mahjong.desktop <<'EOF'
+  [Desktop Entry]
+  Type=Application
+  Name=Mahjong
+  Name[zh_CN]=麻将
+  Comment=Chinese Classical Mah-Jong
+  Comment[zh_CN]=中国古典麻将游戏
+  Exec=xmj
+  Icon=org.julianbradfield.mahjong
+  Terminal=false
+  Categories=Game;BoardGame;
+  EOF
+  # build a tile icon (red dragon tile) as the app icon
+  convert -size 128x128 xc:none tiles-v1/1C.xpm -resize 128x128 -gravity center -composite \
+      $PREFIX/share/icons/hicolor/128x128/apps/org.julianbradfield.mahjong.png
+
+  echo "=== installed files ==="
+  find $PREFIX -maxdepth 6 -type f | sort
